@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
 import 'package:sqflite/sqflite.dart';
-import 'package:path/path.dart' as p;
 import 'package:flutter_localizations/flutter_localizations.dart';
-import 'package:flutter/widgets.dart';
 import 'dart:math';
+
+import 'database.dart';
+import 'ideas_page.dart';
 
 void main() {
   runApp(DailyMoodApp());
@@ -16,7 +17,7 @@ class DailyMoodApp extends StatelessWidget {
       debugShowCheckedModeBanner: false,
       title: 'DailyMood',
       theme: ThemeData(
-        primarySwatch: Colors.teal,
+        colorSchemeSeed: Colors.teal,
         fontFamily: 'Lato',
       ),
       localizationsDelegates: [
@@ -28,7 +29,6 @@ class DailyMoodApp extends StatelessWidget {
         const Locale('en', ''),
         const Locale('fr', ''),
       ],
-      locale: WidgetsBinding.instance.window.locale,
       home: HomeScreen(),
     );
   }
@@ -56,7 +56,7 @@ class HomeScreen extends StatelessWidget {
               onPressed: () {
                 Navigator.push(
                   context,
-                  MaterialPageRoute(builder: (ctx) => MoodHomePage()),
+                  MaterialPageRoute(builder: (ctx) => const MainPage()),
                 );
               },
               child: Text('Commencer'),
@@ -69,6 +69,44 @@ class HomeScreen extends StatelessWidget {
             ),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// Conteneur à onglets : humeurs d'un côté, idées et remarques de l'autre.
+class MainPage extends StatefulWidget {
+  const MainPage({super.key});
+
+  @override
+  State<MainPage> createState() => _MainPageState();
+}
+
+class _MainPageState extends State<MainPage> {
+  int _index = 0;
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      body: IndexedStack(
+        index: _index,
+        // Un messager par onglet : le bouton d'ajout remonte au-dessus du message
+        // au lieu d'être recouvert.
+        children: [
+          ScaffoldMessenger(child: MoodHomePage()),
+          const ScaffoldMessenger(child: IdeasPage()),
+        ],
+      ),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _index,
+        onDestinationSelected: (index) => setState(() => _index = index),
+        destinations: const [
+          NavigationDestination(icon: Icon(Icons.mood), label: 'Humeurs'),
+          NavigationDestination(
+            icon: Icon(Icons.lightbulb_outline),
+            label: 'Idées',
+          ),
+        ],
       ),
     );
   }
@@ -99,10 +137,8 @@ class _MoodHomePageState extends State<MoodHomePage> {
     '😍': 'Profite pleinement de ce moment de bonheur.'
   };
 
-  String _getRandomQuote() {
-    final rand = Random();
-    return _quotes[rand.nextInt(_quotes.length)];
-  }
+  // Tirée une fois par ouverture, pour ne pas changer à chaque rafraîchissement.
+  late final String _quote = _quotes[Random().nextInt(_quotes.length)];
 
   @override
   void initState() {
@@ -111,40 +147,27 @@ class _MoodHomePageState extends State<MoodHomePage> {
   }
 
   Future<void> _initDatabase() async {
-    final databasePath = await getDatabasesPath();
-    final path = p.join(databasePath, 'mood.db');
-
-    _db = await openDatabase(
-      path,
-      version: 1,
-      onCreate: (db, version) {
-        return db.execute(
-          'CREATE TABLE moods(id INTEGER PRIMARY KEY, date TEXT, mood TEXT, note TEXT)',
-        );
-      },
-    );
-
+    _db = await openAppDatabase();
     _loadMoods();
   }
 
   Future<void> _loadMoods() async {
-    final data = await _db.query('moods', orderBy: 'date DESC');
+    final data = await _db.query('moods', orderBy: 'date DESC, id DESC');
+    if (!mounted) return;
     setState(() {
       _moodList = data;
     });
   }
 
   void _addMood(String mood, String note) async {
-    final now = DateTime.now();
-    final today = '${now.year}-${now.month.toString().padLeft(2, '0')}-${now.day.toString().padLeft(2, '0')}';
-
     await _db.insert('moods', {
-      'date': today,
+      'date': formatDate(DateTime.now()),
       'mood': mood,
       'note': note,
     });
 
-    _loadMoods();
+    await _loadMoods();
+    if (!mounted) return;
 
     final tip = _moodTips[mood] ?? '';
     ScaffoldMessenger.of(context).showSnackBar(
@@ -160,6 +183,7 @@ class _MoodHomePageState extends State<MoodHomePage> {
       context: context,
       builder: (dialogContext) => StatefulBuilder(
         builder: (builderContext, setState) => AlertDialog(
+          scrollable: true,
           title: Text("Comment te sens-tu aujourd'hui ?"),
           content: Column(
             mainAxisSize: MainAxisSize.min,
@@ -169,9 +193,18 @@ class _MoodHomePageState extends State<MoodHomePage> {
                 children: ['😄', '😐', '😢', '😠', '😍'].map((emoji) {
                   return GestureDetector(
                     onTap: () => setState(() => selectedMood = emoji),
-                    child: Text(
-                      emoji,
-                      style: TextStyle(fontSize: 28),
+                    child: Container(
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: emoji == selectedMood
+                            ? Theme.of(builderContext).colorScheme.primaryContainer
+                            : null,
+                      ),
+                      child: Text(
+                        emoji,
+                        style: TextStyle(fontSize: 28),
+                      ),
                     ),
                   );
                 }).toList(),
@@ -205,7 +238,7 @@ class _MoodHomePageState extends State<MoodHomePage> {
         Padding(
           padding: const EdgeInsets.all(12.0),
           child: Text(
-            '💬 "${_getRandomQuote()}"',
+            '💬 "$_quote"',
             style: TextStyle(fontSize: 16, fontStyle: FontStyle.italic),
             textAlign: TextAlign.center,
           ),
@@ -236,6 +269,8 @@ class _MoodHomePageState extends State<MoodHomePage> {
         child: _buildMoodList(),
       ),
       floatingActionButton: FloatingActionButton(
+        heroTag: 'add-mood',
+        tooltip: 'Ajouter une humeur',
         onPressed: _showAddMoodDialog,
         child: Icon(Icons.add),
       ),
