@@ -11,6 +11,7 @@
 ##  Fonctionnalités Clés
 
 * **📝 Journaling Émotionnel :** Sélection intuitive d'humeurs via emojis (😄, 😐, 😢, 😠, 😍).
+* **✍️ Idées et Remarques :** Onglet dédié pour écrire, modifier, filtrer et supprimer ses idées ou remarques.
 * **💾 Persistance Locale :** Toutes les données sont stockées sur l'appareil via **SQLite** (aucune donnée ne part dans le cloud).
 * **💡 Feedback Intelligent :** Conseils contextuels affichés immédiatement après l'enregistrement d'une humeur.
 * **🎲 Inspiration :** Générateur de citations positives aléatoires à chaque ouverture.
@@ -31,7 +32,9 @@ DailyMood/
 ├── android/            # Configuration native Android (Gradle, Kotlin)
 ├── ios/                # Configuration native iOS (Runner, Info.plist)
 ├── lib/
-│   └── main.dart       # Point d'entrée, UI, Logique DB et Navigation
+│   ├── main.dart       # Point d'entrée, navigation et humeurs
+│   ├── ideas_page.dart # Section Idées et remarques
+│   └── database.dart   # Ouverture et migrations SQLite
 ├── web/                # Configuration PWA
 ├── windows/            # Configuration Win32 (CMake, C++)
 ├── linux/              # Configuration GTK (CMake, C++)
@@ -67,7 +70,7 @@ flutter clean && flutter pub get
 
 📱 Aperçu du Code (Logique Base de Données)
 
-Le projet utilise une table SQL simple pour la persistance :
+Le projet utilise deux tables SQL simples pour la persistance :
 SQL
 
 CREATE TABLE moods(
@@ -75,7 +78,14 @@ CREATE TABLE moods(
     date TEXT,
     mood TEXT,
     note TEXT
-)
+);
+
+CREATE TABLE ideas(
+    id INTEGER PRIMARY KEY,
+    date TEXT NOT NULL,
+    type TEXT NOT NULL,   -- 'idea' ou 'remark'
+    content TEXT NOT NULL
+);
 
 🤝 Contribuer
 
